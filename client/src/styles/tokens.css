@@ -1,0 +1,71 @@
+/* BEA-STOK — design tokens
+ * Editorial, high-contrast, warm paper. Sharp radii, disciplined spacing. */
+
+:root {
+  /* Surfaces */
+  --paper: #f4f0e7;
+  --paper-raised: #faf7f0;
+  --surface: #ffffff;
+  --paper-rgb: 244, 240, 231;
+  --ink-rgb: 23, 21, 15;
+
+  /* Ink */
+  --ink: #17150f;
+  --ink-soft: #2b2820;
+  --muted: #6e6553;
+  --faint: #9c9384;
+
+  /* Lines */
+  --line: #e2dbcd;
+  --line-strong: #cec5b2;
+
+  /* Rail (dark) */
+  --rail: #17150f;
+  --rail-line: #302c22;
+  --rail-ink: #ece6d9;
+  --rail-muted: #857d6b;
+
+  /* Accents */
+  --accent: #1c5a47;
+  --accent-soft: #e3eee9;
+  --gold: #b0812a;
+
+  /* Semantic */
+  --ok: #1c5a47;
+  --ok-soft: #e3eee9;
+  --danger: #9b2c22;
+  --danger-soft: #f7e5e2;
+  --warn: #9a6b12;
+  --warn-soft: #f6ebd4;
+
+  /* Radii — sharp, editorial */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  /* Spacing (8pt) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Typography */
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-arabic: 'Noto Sans Arabic', 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Fraunces Variable', 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', 'Consolas', monospace;
+
+  /* Layout */
+  --rail-width: 260px;
+  --topbar-height: 64px;
+  --content-max: 1440px;
+}
+
+/* Arabic uses a dedicated font stack for correct glyph shaping. */
+html[lang='ar'] {
+  --font-sans: var(--font-arabic);
+}
