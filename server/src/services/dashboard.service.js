@@ -5,6 +5,7 @@ import { PurchaseOrder } from '../models/PurchaseOrder.js';
 import { Sale } from '../models/Sale.js';
 import { StockItem } from '../models/StockItem.js';
 import { Supplier } from '../models/Supplier.js';
+import { Warehouse } from '../models/Warehouse.js';
 
 // Containers still on the road (not yet fully arrived / closed).
 const IN_TRANSIT = [
@@ -59,6 +60,29 @@ export const dashboardService = {
       ]),
     ]);
 
+    // Warehouses are surfaced on the dashboard so stock can be managed from the
+    // top of the page: each card carries its live stock totals (§9).
+    const [warehouses, stockByWarehouse] = await Promise.all([
+      Warehouse.find({ status: RECORD_STATUS.active }).sort({ createdAt: 1 }).exec(),
+      StockItem.aggregate([
+        { $group: { _id: '$warehouse', quantity: { $sum: '$quantity' }, skus: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const stockByWarehouseId = new Map(stockByWarehouse.map((row) => [String(row._id), row]));
+    const warehouseSummary = warehouses.map((warehouse) => {
+      const row = stockByWarehouseId.get(warehouse.id);
+      return {
+        id: warehouse.id,
+        nameFr: warehouse.nameFr,
+        nameAr: warehouse.nameAr,
+        type: warehouse.type,
+        isDefaultReceiving: warehouse.isDefaultReceiving,
+        quantity: row?.quantity ?? 0,
+        skus: row?.skus ?? 0,
+      };
+    });
+
     return {
       products: { count: productCount },
       suppliers: { count: supplierCount },
@@ -71,6 +95,7 @@ export const dashboardService = {
         quantity: stockTotals[0]?.quantity ?? 0,
         skus: stockTotals[0]?.skus ?? 0,
       },
+      warehouses: warehouseSummary,
       sales: {
         todayCount: todaySales[0]?.count ?? 0,
         todayTotalMRU: todaySales[0]?.total ?? 0,

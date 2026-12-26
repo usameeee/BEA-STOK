@@ -15,7 +15,7 @@ import { round, toNumber } from './currency.service.js';
 import { nextDocumentNumber } from './numbering.service.js';
 import { stockService } from './stock.service.js';
 
-const DETAIL_POPULATE = ['warehouse', 'items.product', 'items.unit', 'movement'];
+const DETAIL_POPULATE = ['warehouse', 'customer', 'items.product', 'items.unit', 'movement'];
 
 function computeTotal(items) {
   return (items ?? []).reduce(
@@ -82,7 +82,7 @@ export const saleService = {
       saleNumber,
       date,
       warehouse: data.warehouse,
-      customer: data.customer ?? '',
+      customer: data.customer ?? null,
       items: data.items.map((item) => ({
         product: item.product,
         unit: item.unit,
@@ -150,5 +150,29 @@ export const saleService = {
     const cancelled = await populate(sale);
     await auditService.record({ entity: 'Sale', action: AUDIT_ACTIONS.cancel, before, after: cancelled });
     return cancelled;
+  },
+
+  // Deletes a sale and everything attached to it: its EXIT bon is reversed
+  // (returning stock to the warehouse) and removed, its customer payments are
+  // dropped, then the sale itself goes.
+  async remove(id) {
+    const sale = await Sale.findById(id);
+    if (!sale) throw httpError(404, 'Sale not found');
+
+    const before = sale.toJSON();
+
+    if (sale.movement) {
+      const movement = await StockMovement.findById(sale.movement);
+      if (movement) {
+        if (movement.status === DOCUMENT_STATUS.active) {
+          await stockService.applyMovement(movement, -1);
+        }
+        await movement.deleteOne();
+      }
+    }
+
+    await SalePayment.deleteMany({ sale: sale._id });
+    await sale.deleteOne();
+    await auditService.record({ entity: 'Sale', action: AUDIT_ACTIONS.delete, before });
   },
 };

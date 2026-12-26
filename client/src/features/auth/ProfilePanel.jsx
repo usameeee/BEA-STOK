@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Field, TextInput } from '../../components/ui/Field.jsx';
 import { api } from '../../lib/api.js';
+import { toast } from '../../lib/toast.js';
 import { useAuth } from './AuthContext.jsx';
 
 // Lets the signed-in user change their display name and password (§5.13).
@@ -11,23 +12,21 @@ export function ProfilePanel() {
   const { user, applyUser } = useAuth();
 
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
-  const [profileStatus, setProfileStatus] = useState(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirm: '' });
-  const [passwordStatus, setPasswordStatus] = useState(null);
   const [savingPassword, setSavingPassword] = useState(false);
 
   const saveProfile = async (event) => {
     event.preventDefault();
-    setProfileStatus(null);
+    if (savingProfile) return;
     setSavingProfile(true);
     try {
       const { user: updated } = await api.patch('/auth/profile', { displayName });
       applyUser(updated);
-      setProfileStatus({ type: 'ok', message: t('catalog.profile.saved') });
+      toast.success(t('catalog.toast.profileUpdated'));
     } catch (error) {
-      setProfileStatus({ type: 'error', message: error.message });
+      toast.error(error.message);
     } finally {
       setSavingProfile(false);
     }
@@ -35,10 +34,10 @@ export function ProfilePanel() {
 
   const savePassword = async (event) => {
     event.preventDefault();
-    setPasswordStatus(null);
+    if (savingPassword) return;
 
     if (passwords.newPassword !== passwords.confirm) {
-      setPasswordStatus({ type: 'error', message: t('catalog.profile.passwordMismatch') });
+      toast.error(t('catalog.profile.passwordMismatch'));
       return;
     }
 
@@ -49,9 +48,9 @@ export function ProfilePanel() {
         newPassword: passwords.newPassword,
       });
       setPasswords({ currentPassword: '', newPassword: '', confirm: '' });
-      setPasswordStatus({ type: 'ok', message: t('catalog.profile.passwordSaved') });
+      toast.success(t('catalog.toast.passwordUpdated'));
     } catch (error) {
-      setPasswordStatus({ type: 'error', message: error.message });
+      toast.error(error.message);
     } finally {
       setSavingPassword(false);
     }
@@ -82,9 +81,6 @@ export function ProfilePanel() {
             {savingProfile ? t('catalog.actions.saving') : t('catalog.actions.save')}
           </button>
         </div>
-        {profileStatus ? (
-          <p className={`profile__status profile__status--${profileStatus.type}`}>{profileStatus.message}</p>
-        ) : null}
       </form>
 
       <form className="profile profile--password" onSubmit={savePassword}>
@@ -118,9 +114,6 @@ export function ProfilePanel() {
             {savingPassword ? t('catalog.actions.saving') : t('catalog.profile.changePassword')}
           </button>
         </div>
-        {passwordStatus ? (
-          <p className={`profile__status profile__status--${passwordStatus.type}`}>{passwordStatus.message}</p>
-        ) : null}
       </form>
     </section>
   );

@@ -50,6 +50,20 @@ export function createMovementController({ createSchema, updateSchema }) {
       }
     },
 
+    async ledger(req, res, next) {
+      try {
+        const items = await movementService.ledger({
+          from: req.query.from,
+          to: req.query.to,
+          warehouse: req.query.warehouse,
+          type: req.query.type,
+        });
+        res.json({ items });
+      } catch (error) {
+        next(error);
+      }
+    },
+
     async get(req, res, next) {
       try {
         const movement = await movementService.getById(req.params.id);

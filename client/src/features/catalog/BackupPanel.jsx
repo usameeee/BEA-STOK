@@ -4,16 +4,16 @@ import { Download, Upload } from 'lucide-react';
 
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx';
 import { api } from '../../lib/api.js';
+import { toast } from '../../lib/toast.js';
 
 export function BackupPanel() {
   const { t } = useTranslation();
   const fileInput = useRef(null);
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState(null);
 
   const download = async () => {
-    setStatus(null);
+    if (busy) return;
     setBusy(true);
     try {
       const payload = await api.get('/backup/export');
@@ -25,9 +25,9 @@ export function BackupPanel() {
       link.download = `bea-stok-backup-${stamp}.json`;
       link.click();
       URL.revokeObjectURL(url);
-      setStatus({ type: 'ok', message: t('catalog.backup.exportDone') });
+      toast.success(t('catalog.backup.exportDone'));
     } catch (error) {
-      setStatus({ type: 'error', message: error.message });
+      toast.error(error.message);
     } finally {
       setBusy(false);
     }
@@ -37,7 +37,6 @@ export function BackupPanel() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    setStatus(null);
     try {
       const payload = JSON.parse(await file.text());
       if (!payload || typeof payload.collections !== 'object') {
@@ -45,18 +44,19 @@ export function BackupPanel() {
       }
       setPending(payload);
     } catch (error) {
-      setStatus({ type: 'error', message: error.message || t('catalog.backup.invalidFile') });
+      toast.error(error.message || t('catalog.backup.invalidFile'));
     }
   };
 
   const restore = async () => {
+    if (busy) return;
     setBusy(true);
     try {
       await api.post('/backup/import', pending);
       setPending(null);
-      setStatus({ type: 'ok', message: t('catalog.backup.importDone') });
+      toast.success(t('catalog.backup.importDone'));
     } catch (error) {
-      setStatus({ type: 'error', message: error.message });
+      toast.error(error.message);
     } finally {
       setBusy(false);
     }
@@ -99,8 +99,6 @@ export function BackupPanel() {
             {t('catalog.backup.importAction')}
           </button>
         </div>
-
-        {status ? <p className={`backup__status backup__status--${status.type}`}>{status.message}</p> : null}
       </div>
 
       <ConfirmDialog

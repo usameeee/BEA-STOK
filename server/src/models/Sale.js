@@ -53,9 +53,10 @@ const saleSchema = new mongoose.Schema(
       required: true,
     },
     customer: {
-      type: String,
-      trim: true,
-      default: '',
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Customer',
+      default: null,
+      index: true,
     },
     items: {
       type: [saleItemSchema],

@@ -19,5 +19,6 @@ const router = Router();
 
 router.get('/:id', controller.get);
 router.post('/:id/payments', controller.addPayment);
+router.delete('/:id', controller.remove);
 
 export default router;

@@ -188,6 +188,75 @@ export const movementService = {
     return { items, totals };
   },
 
+  // Detailed entry / exit ledger over an optional date range: every line with
+  // its own day, the document it belongs to and its direction (§9). Used by the
+  // "liste détaillée des entrées / sorties" so an operator can hand a shop the
+  // full in/out list for a given period, product by product.
+  async ledger({ from, to, warehouse, type } = {}) {
+    const match = { status: DOCUMENT_STATUS.active };
+    if (warehouse) match.warehouse = new mongoose.Types.ObjectId(warehouse);
+    if (type) match.type = type;
+
+    const range = dateRangeFilter(from, to);
+    const pipeline = [{ $match: match }, { $unwind: '$items' }];
+
+    if (range) {
+      pipeline.push({
+        $match: {
+          $expr: {
+            $and: [
+              { $gte: [{ $ifNull: ['$items.date', '$date'] }, range.$gte] },
+              { $lte: [{ $ifNull: ['$items.date', '$date'] }, range.$lte] },
+            ],
+          },
+        },
+      });
+    }
+
+    pipeline.push(
+      { $sort: { 'items.product': 1, 'items.date': 1, _id: 1 } },
+      {
+        $project: {
+          _id: 0,
+          documentNumber: 1,
+          type: 1,
+          source: 1,
+          date: { $ifNull: ['$items.date', '$date'] },
+          product: '$items.product',
+          unit: '$items.unit',
+          quantity: '$items.quantity',
+        },
+      },
+    );
+
+    const rows = await StockMovement.aggregate(pipeline).exec();
+
+    const [products, units] = await Promise.all([
+      Product.find({ _id: { $in: [...new Set(rows.map((row) => String(row.product)))] } }).exec(),
+      Unit.find({ _id: { $in: [...new Set(rows.map((row) => String(row.unit)))] } }).exec(),
+    ]);
+
+    const productById = new Map(products.map((product) => [product.id, product]));
+    const unitById = new Map(units.map((unit) => [unit.id, unit]));
+
+    return rows.map((row, index) => {
+      const product = productById.get(String(row.product));
+      const unit = unitById.get(String(row.unit));
+      return {
+        id: `${row.documentNumber}-${index}`,
+        documentNumber: row.documentNumber,
+        type: row.type,
+        source: row.source,
+        date: row.date,
+        quantity: toNumber(row.quantity),
+        product: product
+          ? { id: product.id, nameFr: product.nameFr, nameAr: product.nameAr, sku: product.sku }
+          : null,
+        unit: unit ? { id: unit.id, code: unit.code } : null,
+      };
+    });
+  },
+
   async getById(id) {
     const movement = await StockMovement.findById(id).populate(DETAIL_POPULATE).exec();
     if (!movement) throw httpError(404, 'Movement not found');
@@ -221,6 +290,7 @@ export const movementService = {
       warehouse: data.warehouse,
       items,
       date,
+      dateEnd: data.dateEnd ? new Date(data.dateEnd) : null,
       note: data.note ?? '',
       status: DOCUMENT_STATUS.active,
     });
@@ -252,6 +322,7 @@ export const movementService = {
       transferGroupId,
       items,
       date,
+      dateEnd: data.dateEnd ? new Date(data.dateEnd) : null,
       note,
       status: DOCUMENT_STATUS.active,
     };
@@ -302,6 +373,7 @@ export const movementService = {
       order: order?._id ?? null,
       items,
       date,
+      dateEnd: data.dateEnd ? new Date(data.dateEnd) : null,
       note: data.note ?? (order?.orderNumber ?? ''),
       status: DOCUMENT_STATUS.active,
     });
@@ -359,6 +431,9 @@ export const movementService = {
       movement.items = normalizeItems(data.items, data.date ? new Date(data.date) : movement.date);
     }
     if (data.date !== undefined) movement.date = data.date;
+    if (data.dateEnd !== undefined) {
+      movement.dateEnd = data.dateEnd ? new Date(data.dateEnd) : null;
+    }
     if (data.note !== undefined) movement.note = data.note;
 
     if (movement.type === MOVEMENT_TYPES.exit) {
@@ -433,27 +508,39 @@ export const movementService = {
   async remove(id) {
     const movement = await StockMovement.findById(id);
     if (!movement) throw httpError(404, 'Movement not found');
-    if (SYSTEM_SOURCES.includes(movement.source)) {
-      throw httpError(409, 'System movements cannot be deleted');
-    }
-
-    const linked =
-      movement.source === MOVEMENT_SOURCES.transfer || movement.source === MOVEMENT_SOURCES.sale;
-    if (linked && movement.status !== DOCUMENT_STATUS.cancelled) {
-      throw httpError(409, 'Cancel the movement before deleting it');
-    }
 
     const before = movement.toJSON();
+
+    // A sale-typed sortie owns a Sale and its payments: delete them together
+    // so nothing is left orphaned and the stock is returned (§11).
+    if (movement.source === MOVEMENT_SOURCES.sale && movement.sale) {
+      await saleService.remove(movement.sale);
+      await auditService.record({ entity: 'StockMovement', action: AUDIT_ACTIONS.delete, before });
+      return;
+    }
+
+    // A transfer is a pair of mirrored bons and is removed as a whole (§12.6).
+    if (movement.source === MOVEMENT_SOURCES.transfer && movement.transferGroupId) {
+      const group = await StockMovement.find({ transferGroupId: movement.transferGroupId }).exec();
+      // Undo the ENTRY (destination) before the EXIT (source), like a cancel.
+      const ordered = [...group].sort((a, b) =>
+        a.type === MOVEMENT_TYPES.entry ? -1 : b.type === MOVEMENT_TYPES.entry ? 1 : 0,
+      );
+      for (const doc of ordered) {
+        // eslint-disable-next-line no-await-in-loop
+        if (doc.status === DOCUMENT_STATUS.active) await stockService.applyMovement(doc, -1);
+      }
+      await StockMovement.deleteMany({ transferGroupId: movement.transferGroupId });
+      await auditService.record({ entity: 'StockMovement', action: AUDIT_ACTIONS.delete, before });
+      return;
+    }
+
+    // Any other bon — including a system arrival: reverse its stock effect
+    // while it is still active, then drop the document.
     if (movement.status === DOCUMENT_STATUS.active) {
       await stockService.applyMovement(movement, -1);
     }
-
-    if (movement.source === MOVEMENT_SOURCES.transfer && movement.transferGroupId) {
-      await StockMovement.deleteMany({ transferGroupId: movement.transferGroupId });
-    } else {
-      await movement.deleteOne();
-    }
-
+    await movement.deleteOne();
     await auditService.record({ entity: 'StockMovement', action: AUDIT_ACTIONS.delete, before });
   },
 

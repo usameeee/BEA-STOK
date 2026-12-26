@@ -17,6 +17,7 @@ const LABEL_FIELDS = {
   Container: ['containerNumber'],
   Product: ['sku', 'nameFr'],
   Supplier: ['nameFr'],
+  Customer: ['name'],
   Warehouse: ['nameFr'],
   Unit: ['code'],
 };

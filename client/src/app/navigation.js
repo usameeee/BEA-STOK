@@ -6,6 +6,7 @@ import {
   ScrollText,
   Settings,
   ShoppingCart,
+  UserRound,
   Users,
   Warehouse,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ export const NAV_GROUPS = [
     labelKey: 'nav_groups.supply',
     items: [
       { to: '/suppliers', pageKey: 'suppliers', labelKey: 'nav.suppliers', icon: Users },
+      { to: '/customers', pageKey: 'customers', labelKey: 'nav.customers', icon: UserRound },
       { to: '/orders', pageKey: 'orders', labelKey: 'nav.orders', icon: ShoppingCart },
       { to: '/containers', pageKey: 'containers', labelKey: 'nav.containers', icon: Container },
     ],
@@ -30,8 +32,9 @@ export const NAV_GROUPS = [
     key: 'stock',
     labelKey: 'nav_groups.stock',
     items: [
+      { to: '/warehouses', pageKey: 'warehouses', labelKey: 'nav.warehouses', icon: Warehouse },
+      { to: '/stock', pageKey: 'stock', labelKey: 'nav.stock', icon: Package },
       { to: '/articles', pageKey: 'articles', labelKey: 'nav.articles', icon: Package },
-      { to: '/stock', pageKey: 'stock', labelKey: 'nav.stock', icon: Warehouse },
       { to: '/movements', pageKey: 'movements', labelKey: 'nav.movements', icon: FileText },
     ],
   },

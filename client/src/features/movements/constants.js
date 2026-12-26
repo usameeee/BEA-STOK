@@ -28,7 +28,18 @@ export const MOVEMENT_STATUS_CLASS = {
 };
 
 // Customer-payment helpers reused by the sale section of a Bon de sortie.
-export const PAYMENT_METHODS = ['cash', 'bank', 'transfer'];
+// Mobile-money operators (bankily, masrivi, sedad, click) plus a `product`
+// settlement where a merchant customer pays in goods taken outside our stock.
+export const PAYMENT_METHODS = [
+  'cash',
+  'bank',
+  'transfer',
+  'bankily',
+  'masrivi',
+  'sedad',
+  'click',
+  'product',
+];
 
 export const PAYMENT_STATUS_CLASS = {
   active: 'badge--ok',

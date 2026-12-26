@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
+import { ArrowRight } from 'lucide-react';
 
 import { api } from '../lib/api.js';
 import { formatMoney, formatNumber } from '../lib/format.js';
@@ -47,6 +48,53 @@ export default function Dashboard() {
         title={t('pages.dashboard.title')}
         subtitle={t('pages.dashboard.subtitle')}
       />
+
+      <section className="section">
+        <div className="section__head">
+          <h2 className="section__title">{t('catalog.warehouses.title')}</h2>
+          <Link to="/warehouses" className="section__link">
+            {t('catalog.warehouses.manage')}
+            <ArrowRight size={14} strokeWidth={2} />
+          </Link>
+        </div>
+        <div className="warehouse-grid warehouse-grid--compact">
+          {(kpi?.warehouses ?? []).map((warehouse) => (
+            <Link className="warehouse-card" key={warehouse.id} to={`/warehouses/${warehouse.id}`}>
+              <div className="warehouse-card__head">
+                <span className="badge">{t(`catalog.warehouses.type_${warehouse.type}`)}</span>
+                {warehouse.isDefaultReceiving ? (
+                  <span className="badge badge--ok">{t('catalog.warehouses.defaultYes')}</span>
+                ) : null}
+              </div>
+              <div className="warehouse-card__body">
+                <h3 className="warehouse-card__name">{warehouse.nameFr}</h3>
+                {warehouse.nameAr ? (
+                  <span className="warehouse-card__name-ar" dir="rtl">
+                    {warehouse.nameAr}
+                  </span>
+                ) : null}
+              </div>
+              <div className="warehouse-card__stats">
+                <div className="warehouse-card__stat">
+                  <span className="warehouse-card__stat-value mono">
+                    {formatNumber(warehouse.quantity, language)}
+                  </span>
+                  <span className="warehouse-card__stat-label">{t('catalog.warehouses.units')}</span>
+                </div>
+                <div className="warehouse-card__stat">
+                  <span className="warehouse-card__stat-value mono">
+                    {formatNumber(warehouse.skus, language)}
+                  </span>
+                  <span className="warehouse-card__stat-label">{t('catalog.warehouses.references')}</span>
+                </div>
+              </div>
+            </Link>
+          ))}
+          {!kpi?.warehouses?.length ? (
+            <p className="table-state">{t('catalog.warehouses.none')}</p>
+          ) : null}
+        </div>
+      </section>
 
       <div className="kpi-grid">
         <Kpi

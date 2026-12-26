@@ -1,11 +1,13 @@
-import { AUDIT_ACTIONS, DOCUMENT_PREFIXES, ORDER_STATUS } from '../config/constants.js';
+import { AUDIT_ACTIONS, DOCUMENT_PREFIXES, DOCUMENT_STATUS, ORDER_STATUS } from '../config/constants.js';
 import { Payment } from '../models/Payment.js';
 import { PurchaseOrder } from '../models/PurchaseOrder.js';
+import { StockMovement } from '../models/StockMovement.js';
 import { httpError } from '../utils/httpError.js';
 import { dateRangeFilter } from '../utils/dateRange.js';
 import { auditService } from './audit.service.js';
 import { deriveReceiptStatus, recomputeOrderTotals } from './currency.service.js';
 import { nextDocumentNumber } from './numbering.service.js';
+import { stockService } from './stock.service.js';
 
 const DETAIL_POPULATE = ['supplier', 'items.product', 'items.unit'];
 const LIST_POPULATE = ['supplier', 'items.product', 'items.unit'];
@@ -99,14 +101,23 @@ export const orderService = {
   async remove(id) {
     const order = await PurchaseOrder.findById(id);
     if (!order) throw httpError(404, 'Order not found');
-    if (order.status !== ORDER_STATUS.draft) {
-      throw httpError(409, 'Only draft orders can be deleted');
-    }
-
-    const payments = await Payment.countDocuments({ order: order._id });
-    if (payments > 0) throw httpError(409, 'Order has payments and cannot be deleted');
 
     const before = order.toJSON();
+
+    // Drop the arrival bons this order posted, returning their stock first.
+    const movements = await StockMovement.find({ order: order._id }).exec();
+    for (const movement of movements) {
+      // eslint-disable-next-line no-await-in-loop
+      if (movement.status === DOCUMENT_STATUS.active) {
+        // eslint-disable-next-line no-await-in-loop
+        await stockService.applyMovement(movement, -1);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await movement.deleteOne();
+    }
+
+    // Payments are part of the order and go with it.
+    await Payment.deleteMany({ order: order._id });
     await order.deleteOne();
     await auditService.record({ entity: 'PurchaseOrder', action: AUDIT_ACTIONS.delete, before });
   },

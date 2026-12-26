@@ -3,15 +3,18 @@ import {
   CONTAINER_ITEM_STATUS,
   CONTAINER_STATUS,
   DOCUMENT_PREFIXES,
+  DOCUMENT_STATUS,
 } from '../config/constants.js';
 import { Container } from '../models/Container.js';
 import { PurchaseOrder } from '../models/PurchaseOrder.js';
+import { StockMovement } from '../models/StockMovement.js';
 import { httpError } from '../utils/httpError.js';
 import { dateRangeFilter } from '../utils/dateRange.js';
 import { auditService } from './audit.service.js';
 import { deriveReceiptStatus, recomputeOrderTotals, toNumber } from './currency.service.js';
 import { movementService } from './movement.service.js';
 import { nextDocumentNumber } from './numbering.service.js';
+import { stockService } from './stock.service.js';
 
 const DETAIL_POPULATE = ['items.order', 'items.product', 'items.unit'];
 
@@ -279,11 +282,22 @@ export const containerService = {
   async remove(id) {
     const container = await Container.findById(id);
     if (!container) throw httpError(404, 'Container not found');
-    if (container.status !== CONTAINER_STATUS.preparing) {
-      throw httpError(409, 'Only preparing containers can be deleted');
-    }
 
     const before = container.toJSON();
+
+    // Remove the arrival bons this container generated, returning their stock.
+    const movements = await StockMovement.find({ container: container._id }).exec();
+    for (const movement of movements) {
+      // eslint-disable-next-line no-await-in-loop
+      if (movement.status === DOCUMENT_STATUS.active) {
+        // eslint-disable-next-line no-await-in-loop
+        await stockService.applyMovement(movement, -1);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await movement.deleteOne();
+    }
+
+    // Detach the orders that were planned inside this container.
     await PurchaseOrder.updateMany(
       { container: container._id },
       { $set: { container: null } },

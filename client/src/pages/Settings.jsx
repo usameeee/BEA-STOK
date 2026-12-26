@@ -4,7 +4,6 @@ import { PageHeader } from '../components/ui/PageHeader.jsx';
 import { ProfilePanel } from '../features/auth/ProfilePanel.jsx';
 import { BackupPanel } from '../features/catalog/BackupPanel.jsx';
 import { UnitsPanel } from '../features/catalog/UnitsPanel.jsx';
-import { WarehousesPanel } from '../features/catalog/WarehousesPanel.jsx';
 
 export default function Settings() {
   const { t } = useTranslation();
@@ -19,7 +18,6 @@ export default function Settings() {
 
       <ProfilePanel />
       <UnitsPanel />
-      <WarehousesPanel />
       <BackupPanel />
     </>
   );

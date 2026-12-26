@@ -15,6 +15,7 @@ import {
   MOVEMENT_TYPE_CLASS,
   PAYMENT_METHODS,
   PAYMENT_STATUS_CLASS,
+  SYSTEM_SOURCES,
 } from './constants.js';
 
 function today() {
@@ -23,6 +24,14 @@ function today() {
 
 function refId(value) {
   return value && typeof value === 'object' ? value.id : value ?? '';
+}
+
+// A Bon shows either its single day or the period it totals (§9).
+function formatPeriod(date, dateEnd) {
+  const start = String(date ?? '').slice(0, 10);
+  const end = String(dateEnd ?? '').slice(0, 10);
+  if (!start) return '—';
+  return end && end !== start ? `${start} → ${end}` : start;
 }
 
 function emptyPayment() {
@@ -35,10 +44,14 @@ export function MovementDetail({ movementId, onClose, language }) {
 
   const [paymentDraft, setPaymentDraft] = useState(null);
   const [paymentToDelete, setPaymentToDelete] = useState(null);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   useEffect(() => {
     setPaymentDraft(null);
     setPaymentToDelete(null);
+    setConfirmCancelOpen(false);
+    setConfirmDeleteOpen(false);
   }, [movementId]);
 
   const detail = useQuery({
@@ -67,20 +80,43 @@ export function MovementDetail({ movementId, onClose, language }) {
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['sales', 'detail', saleId] });
     queryClient.invalidateQueries({ queryKey: ['movements'] });
+    queryClient.invalidateQueries({ queryKey: ['stock'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
   };
+
+  const cancelMovement = useMutation({
+    mutationFn: () => api.post(`/movements/${movementId}/cancel`),
+    meta: { successMessage: t('catalog.toast.movementCancelled') },
+    onSuccess: () => {
+      invalidate();
+      setConfirmCancelOpen(false);
+    },
+  });
+
+  const removeMovement = useMutation({
+    mutationFn: () => api.delete(`/movements/${movementId}`),
+    meta: { successMessage: t('catalog.toast.movementDeleted') },
+    onSuccess: () => {
+      invalidate();
+      onClose();
+    },
+  });
 
   const addPayment = useMutation({
     mutationFn: (body) => api.post(`/sales/${saleId}/payments`, body),
+    meta: { successMessage: t('catalog.toast.paymentAdded') },
     onSuccess: invalidate,
   });
 
   const updatePayment = useMutation({
     mutationFn: ({ id, ...body }) => api.patch(`/sale-payments/${id}`, body),
+    meta: { successMessage: t('catalog.toast.paymentUpdated') },
     onSuccess: invalidate,
   });
 
   const removePayment = useMutation({
     mutationFn: (id) => api.delete(`/sale-payments/${id}`),
+    meta: { successMessage: t('catalog.toast.paymentDeleted') },
     onSuccess: invalidate,
   });
 
@@ -269,6 +305,26 @@ export function MovementDetail({ movementId, onClose, language }) {
           <button type="button" className="btn" onClick={onClose}>
             {t('catalog.actions.close')}
           </button>
+          {movement && movement.status === 'active' && !SYSTEM_SOURCES.includes(movement.source) ? (
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={() => setConfirmCancelOpen(true)}
+            >
+              <Ban size={15} strokeWidth={1.8} />
+              {t('catalog.movements.cancelMovement')}
+            </button>
+          ) : null}
+          {movement ? (
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={() => setConfirmDeleteOpen(true)}
+            >
+              <Trash2 size={15} strokeWidth={1.8} />
+              {t('catalog.actions.delete')}
+            </button>
+          ) : null}
           <button type="button" className="btn btn--primary" onClick={() => window.print()} disabled={!movement}>
             <Printer size={15} strokeWidth={1.8} />
             {t('catalog.actions.print')}
@@ -329,14 +385,14 @@ export function MovementDetail({ movementId, onClose, language }) {
               {sale ? (
                 <div className="summary__cell">
                   <div className="summary__label">{t('catalog.sales.customer')}</div>
-                  <div className="summary__value">{sale.customer || t('catalog.sales.noCustomer')}</div>
+                  <div className="summary__value">{sale.customer?.name ?? t('catalog.sales.noCustomer')}</div>
                 </div>
               ) : null}
             </div>
           ) : null}
 
           <div className="detail__meta">
-            <span className="mono">{String(movement.date ?? '—').slice(0, 10)}</span>
+            <span className="mono">{formatPeriod(movement.date, movement.dateEnd)}</span>
           </div>
 
           {sale ? (
@@ -433,7 +489,7 @@ export function MovementDetail({ movementId, onClose, language }) {
           kind={t(`catalog.movements.type_${movement.type}`)}
           number={movement.documentNumber}
           meta={[
-            { label: t('catalog.movements.date'), value: String(movement.date ?? '—').slice(0, 10) },
+            { label: t('catalog.movements.date'), value: formatPeriod(movement.date, movement.dateEnd) },
             { label: t('catalog.movements.warehouse'), value: movement.warehouse?.nameFr ?? '—' },
             { label: t('catalog.movements.source'), value: t(`catalog.movements.source_${movement.source}`) },
             { label: t('catalog.status.label'), value: t(`catalog.movements.status_${movement.status}`) },
@@ -451,6 +507,25 @@ export function MovementDetail({ movementId, onClose, language }) {
         message={t('catalog.sales.deletePaymentMessage')}
         onConfirm={confirmDeletePayment}
         onCancel={() => setPaymentToDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        busy={cancelMovement.isPending}
+        title={t('catalog.movements.cancelTitle')}
+        message={t('catalog.movements.cancelMessage')}
+        confirmLabel={t('catalog.movements.cancelMovement')}
+        onConfirm={() => cancelMovement.mutate()}
+        onCancel={() => setConfirmCancelOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        busy={removeMovement.isPending}
+        title={t('catalog.movements.deleteTitle')}
+        message={t('catalog.movements.deleteMessage')}
+        onConfirm={() => removeMovement.mutate()}
+        onCancel={() => setConfirmDeleteOpen(false)}
       />
     </Modal>
   );

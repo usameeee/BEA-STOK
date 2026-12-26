@@ -56,6 +56,14 @@ export const PAYMENT_METHODS = {
   cash: 'cash',
   bank: 'bank',
   transfer: 'transfer',
+  bankily: 'bankily',
+  masrivi: 'masrivi',
+  sedad: 'sedad',
+  click: 'click',
+  // Settling a debt in goods: the customer is a merchant who takes the goods
+  // and resells them without them ever entering our stock, so the received
+  // product's name is captured in the payment note.
+  product: 'product',
 };
 
 export const PAYMENT_STATUS = {

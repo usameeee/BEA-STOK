@@ -31,6 +31,7 @@ export function newMovementDraft() {
     payment: { amountMRU: '', method: 'cash' },
     note: '',
     date,
+    dateEnd: '',
     items: [emptyLine(date)],
   };
 }
@@ -44,10 +45,11 @@ export function movementToDraft(movement) {
     warehouse: refId(movement.warehouse),
     counterpartyWarehouse: refId(movement.counterpartyWarehouse),
     order: refId(movement.order),
-    customer: movement.sale?.customer ?? '',
+    customer: refId(movement.sale?.customer),
     payment: { amountMRU: '', method: 'cash' },
     note: movement.note ?? '',
     date,
+    dateEnd: String(movement.dateEnd ?? '').slice(0, 10),
     items: (movement.items ?? []).length
       ? movement.items.map((item) => ({
           product: refId(item.product),
@@ -89,6 +91,12 @@ export function draftToPayload(draft) {
     items,
   };
 
+  // A Bon may total several working days: `date` is the first day, `dateEnd`
+  // the last one. Sales keep their own document date, so it is left out.
+  if (draft.source !== 'sale') {
+    payload.dateEnd = draft.dateEnd || null;
+  }
+
   if (draft.source === 'transfer') {
     payload.counterpartyWarehouse = draft.counterpartyWarehouse;
   }
@@ -96,7 +104,7 @@ export function draftToPayload(draft) {
     payload.order = draft.order;
   }
   if (draft.source === 'sale') {
-    payload.customer = draft.customer.trim();
+    if (draft.customer) payload.customer = draft.customer;
     const amount = Number(draft.payment?.amountMRU) || 0;
     if (amount > 0) {
       payload.payment = { amountMRU: amount, method: draft.payment?.method ?? 'cash' };
@@ -106,7 +114,17 @@ export function draftToPayload(draft) {
   return payload;
 }
 
-export function MovementForm({ draft, setDraft, warehouses, products, orders, editing = false }) {
+export function MovementForm({
+  draft,
+  setDraft,
+  warehouses,
+  products,
+  orders,
+  customers,
+  editing = false,
+  lockWarehouse = false,
+  lockClassification = false,
+}) {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? 'fr';
 
@@ -152,28 +170,32 @@ export function MovementForm({ draft, setDraft, warehouses, products, orders, ed
   return (
     <div className="form">
       <div className="form-grid">
-        <Field label={t('catalog.movements.type')}>
-          <Select value={draft.type} disabled={editing} onChange={(event) => onTypeChange(event.target.value)}>
-            {Object.keys(SOURCES_BY_TYPE).map((type) => (
-              <option key={type} value={type}>
-                {t(`catalog.movements.type_${type}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t('catalog.movements.source')}>
-          <Select
-            value={draft.source}
-            disabled={editing}
-            onChange={(event) => patch({ source: event.target.value })}
-          >
-            {sources.map((source) => (
-              <option key={source} value={source}>
-                {t(`catalog.movements.source_${source}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {!lockClassification ? (
+          <>
+            <Field label={t('catalog.movements.type')}>
+              <Select value={draft.type} disabled={editing} onChange={(event) => onTypeChange(event.target.value)}>
+                {Object.keys(SOURCES_BY_TYPE).map((type) => (
+                  <option key={type} value={type}>
+                    {t(`catalog.movements.type_${type}`)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t('catalog.movements.source')}>
+              <Select
+                value={draft.source}
+                disabled={editing}
+                onChange={(event) => patch({ source: event.target.value })}
+              >
+                {sources.map((source) => (
+                  <option key={source} value={source}>
+                    {t(`catalog.movements.source_${source}`)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </>
+        ) : null}
         <Field label={t('catalog.movements.date')}>
           <TextInput
             type="date"
@@ -181,10 +203,20 @@ export function MovementForm({ draft, setDraft, warehouses, products, orders, ed
             onChange={(event) => patch({ date: event.target.value })}
           />
         </Field>
+        {!isSale ? (
+          <Field label={t('catalog.movements.dateEnd')} hint={t('catalog.movements.dateEndHint')}>
+            <TextInput
+              type="date"
+              min={draft.date || undefined}
+              value={draft.dateEnd}
+              onChange={(event) => patch({ dateEnd: event.target.value })}
+            />
+          </Field>
+        ) : null}
         <Field label={t('catalog.movements.warehouse')}>
           <Select
             value={draft.warehouse}
-            disabled={editing}
+            disabled={editing || lockWarehouse}
             onChange={(event) => patch({ warehouse: event.target.value })}
           >
             <option value="">{t('catalog.movements.selectWarehouse')}</option>
@@ -240,11 +272,18 @@ export function MovementForm({ draft, setDraft, warehouses, products, orders, ed
 
         {isSale ? (
           <Field label={t('catalog.sales.customer')}>
-            <TextInput
+            <Select
               value={draft.customer}
+              disabled={editing || lockClassification}
               onChange={(event) => patch({ customer: event.target.value })}
-              placeholder={t('catalog.sales.noCustomer')}
-            />
+            >
+              <option value="">{t('catalog.sales.noCustomer')}</option>
+              {(customers ?? []).map((customer) => (
+                <option key={customer.id} value={customer.id}>
+                  {customer.name}
+                </option>
+              ))}
+            </Select>
           </Field>
         ) : null}
       </div>

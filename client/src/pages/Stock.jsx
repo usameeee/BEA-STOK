@@ -22,6 +22,7 @@ export default function Stock() {
 
   const recompute = useMutation({
     mutationFn: () => api.post('/stock/recompute'),
+    meta: { successMessage: t('catalog.toast.stockRecomputed') },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['stock'] }),
   });
 

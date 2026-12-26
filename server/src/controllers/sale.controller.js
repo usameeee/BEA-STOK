@@ -49,6 +49,15 @@ export function createSaleController({ createPaymentSchema }) {
         next(error);
       }
     },
+
+    async remove(req, res, next) {
+      try {
+        await saleService.remove(req.params.id);
+        res.status(204).end();
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 

@@ -29,7 +29,7 @@ const createSchema = z.object({
   warehouse: objectId,
   counterpartyWarehouse: objectId.optional(),
   order: objectId.optional(),
-  customer: z.string().trim().max(200).optional(),
+  customer: objectId.optional(),
   payment: z
     .object({
       amountMRU: z.coerce.number().min(0),
@@ -39,12 +39,15 @@ const createSchema = z.object({
     .optional(),
   items: z.array(movementItem).min(1),
   date: z.coerce.date().optional(),
+  // Last day of the period a Bon totals — null for a single-day document (§9).
+  dateEnd: z.coerce.date().nullable().optional(),
   note: z.string().trim().max(500).optional(),
 });
 
 const updateSchema = z.object({
   items: z.array(movementItem).min(1).optional(),
   date: z.coerce.date().optional(),
+  dateEnd: z.coerce.date().nullable().optional(),
   note: z.string().trim().max(500).optional(),
 });
 
@@ -54,6 +57,7 @@ const router = Router();
 
 router.get('/', controller.list);
 router.get('/summary', controller.summary);
+router.get('/ledger', controller.ledger);
 router.post('/', controller.create);
 router.get('/:id', controller.get);
 router.patch('/:id', controller.update);

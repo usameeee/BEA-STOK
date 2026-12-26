@@ -35,16 +35,26 @@ export default function Orders() {
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['orders'] });
 
-  const createOrder = useMutation({ mutationFn: (body) => api.post('/orders', body), onSuccess: invalidate });
+  const createOrder = useMutation({
+    mutationFn: (body) => api.post('/orders', body),
+    meta: { successMessage: t('catalog.toast.orderCreated') },
+    onSuccess: invalidate,
+  });
   const updateOrder = useMutation({
     mutationFn: ({ id, ...body }) => api.patch(`/orders/${id}`, body),
+    meta: { successMessage: t('catalog.toast.orderUpdated') },
     onSuccess: invalidate,
   });
   const cancelOrder = useMutation({
     mutationFn: (id) => api.post(`/orders/${id}/cancel`),
+    meta: { successMessage: t('catalog.toast.orderCancelled') },
     onSuccess: invalidate,
   });
-  const removeOrder = useMutation({ mutationFn: (id) => api.delete(`/orders/${id}`), onSuccess: invalidate });
+  const removeOrder = useMutation({
+    mutationFn: (id) => api.delete(`/orders/${id}`),
+    meta: { successMessage: t('catalog.toast.orderDeleted') },
+    onSuccess: invalidate,
+  });
 
   const saving = createOrder.isPending || updateOrder.isPending;
   const mutationError = createOrder.error ?? updateOrder.error;
@@ -155,16 +165,7 @@ export default function Orders() {
               <Pencil size={15} strokeWidth={1.7} />
             </button>
           ) : null}
-          {row.status === 'draft' ? (
-            <button
-              type="button"
-              className="icon-btn icon-btn--bare icon-btn--danger"
-              onClick={() => setDeleteTarget(row)}
-              aria-label={t('catalog.actions.delete')}
-            >
-              <Trash2 size={15} strokeWidth={1.7} />
-            </button>
-          ) : row.status !== 'cancelled' ? (
+          {row.status !== 'cancelled' ? (
             <button
               type="button"
               className="icon-btn icon-btn--bare icon-btn--danger"
@@ -174,6 +175,14 @@ export default function Orders() {
               <Ban size={15} strokeWidth={1.7} />
             </button>
           ) : null}
+          <button
+            type="button"
+            className="icon-btn icon-btn--bare icon-btn--danger"
+            onClick={() => setDeleteTarget(row)}
+            aria-label={t('catalog.actions.delete')}
+          >
+            <Trash2 size={15} strokeWidth={1.7} />
+          </button>
         </div>
       ),
     },

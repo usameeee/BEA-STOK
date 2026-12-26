@@ -106,6 +106,12 @@ const stockMovementSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    // A Bon can total several working days: `date` is the first day and
+    // `dateEnd` the last one. When null, the Bon covers the single `date`.
+    dateEnd: {
+      type: Date,
+      default: null,
+    },
     note: {
       type: String,
       trim: true,

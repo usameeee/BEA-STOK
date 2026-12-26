@@ -42,16 +42,19 @@ export function OrderDetail({ orderId, onClose, language }) {
 
   const addPayment = useMutation({
     mutationFn: (body) => api.post(`/orders/${orderId}/payments`, body),
+    meta: { successMessage: t('catalog.toast.paymentAdded') },
     onSuccess: invalidate,
   });
 
   const updatePayment = useMutation({
     mutationFn: ({ id, ...body }) => api.patch(`/payments/${id}`, body),
+    meta: { successMessage: t('catalog.toast.paymentUpdated') },
     onSuccess: invalidate,
   });
 
   const removePayment = useMutation({
     mutationFn: (id) => api.delete(`/payments/${id}`),
+    meta: { successMessage: t('catalog.toast.paymentDeleted') },
     onSuccess: invalidate,
   });
 

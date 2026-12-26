@@ -38,14 +38,17 @@ export function ContainerDetail({ containerId, onClose, language }) {
 
   const arrive = useMutation({
     mutationFn: (body) => api.post(`/containers/${containerId}/arrive`, body),
+    meta: { successMessage: t('catalog.toast.containerArrived') },
     onSuccess: invalidate,
   });
   const close = useMutation({
     mutationFn: () => api.post(`/containers/${containerId}/close`),
+    meta: { successMessage: t('catalog.toast.containerClosed') },
     onSuccess: invalidate,
   });
   const cancel = useMutation({
     mutationFn: () => api.post(`/containers/${containerId}/cancel`),
+    meta: { successMessage: t('catalog.toast.containerCancelled') },
     onSuccess: invalidate,
   });
 

@@ -5,6 +5,7 @@ import healthRoutes from './health.routes.js';
 import authRoutes from './auth.routes.js';
 import unitsRoutes from './units.routes.js';
 import suppliersRoutes from './suppliers.routes.js';
+import customersRoutes from './customers.routes.js';
 import productsRoutes from './products.routes.js';
 import warehousesRoutes from './warehouses.routes.js';
 import uploadsRoutes from './uploads.routes.js';
@@ -29,6 +30,7 @@ router.use('/auth', authRoutes);
 
 router.use('/units', requireAuth, unitsRoutes);
 router.use('/suppliers', requireAuth, suppliersRoutes);
+router.use('/customers', requireAuth, customersRoutes);
 router.use('/products', requireAuth, productsRoutes);
 router.use('/warehouses', requireAuth, warehousesRoutes);
 router.use('/uploads', requireAuth, uploadsRoutes);

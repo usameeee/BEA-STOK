@@ -28,6 +28,14 @@ import {
   newMovementDraft,
 } from '../features/movements/MovementForm.jsx';
 
+// A Bon shows either its single day or the period it totals (§9).
+function formatPeriod(date, dateEnd) {
+  const start = String(date ?? '').slice(0, 10);
+  const end = String(dateEnd ?? '').slice(0, 10);
+  if (!start) return '—';
+  return end && end !== start ? `${start} → ${end}` : start;
+}
+
 export default function Movements() {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? 'fr';
@@ -54,6 +62,7 @@ export default function Movements() {
   const { data: warehouses } = useResourceList('warehouses');
   const { data: products } = useResourceList('products');
   const { data: orders } = useResourceList('orders');
+  const { data: customers } = useResourceList('customers');
 
   // Per-product entry/exit totals over the selected period (§9).
   const summaryParams = Object.fromEntries(
@@ -67,7 +76,21 @@ export default function Movements() {
     enabled: mode === 'summary',
   });
 
+  // Line-by-line entry/exit ledger over the selected period (§9): every line
+  // with its own day, so an operator can hand a shop the full in/out list.
+  const ledgerParams = Object.fromEntries(
+    Object.entries({ from, to, warehouse: warehouseFilter, type: typeFilter }).filter(([, value]) => value),
+  );
+  const ledgerSearch = new URLSearchParams(ledgerParams).toString();
+
+  const ledgerQuery = useQuery({
+    queryKey: ['movements', 'ledger', ledgerParams],
+    queryFn: () => api.get(`/movements/ledger${ledgerSearch ? `?${ledgerSearch}` : ''}`),
+    enabled: mode === 'ledger',
+  });
+
   const summaryItems = summaryQuery.data?.items ?? [];
+  const ledgerItems = ledgerQuery.data?.items ?? [];
   const summaryTotals = summaryQuery.data?.totals;
   const warehouseName = (warehouses ?? []).find((warehouse) => warehouse.id === warehouseFilter)?.nameFr;
   const periodLabel =
@@ -81,17 +104,24 @@ export default function Movements() {
     queryClient.invalidateQueries({ queryKey: ['stock'] });
   };
 
-  const createMovement = useMutation({ mutationFn: (body) => api.post('/movements', body), onSuccess: invalidate });
+  const createMovement = useMutation({
+    mutationFn: (body) => api.post('/movements', body),
+    meta: { successMessage: t('catalog.toast.movementCreated') },
+    onSuccess: invalidate,
+  });
   const updateMovement = useMutation({
     mutationFn: ({ id, ...body }) => api.patch(`/movements/${id}`, body),
+    meta: { successMessage: t('catalog.toast.movementUpdated') },
     onSuccess: invalidate,
   });
   const cancelMovement = useMutation({
     mutationFn: (id) => api.post(`/movements/${id}/cancel`),
+    meta: { successMessage: t('catalog.toast.movementCancelled') },
     onSuccess: invalidate,
   });
   const removeMovement = useMutation({
     mutationFn: (id) => api.delete(`/movements/${id}`),
+    meta: { successMessage: t('catalog.toast.movementDeleted') },
     onSuccess: invalidate,
   });
 
@@ -167,7 +197,7 @@ export default function Movements() {
     {
       key: 'date',
       header: t('catalog.movements.date'),
-      render: (row) => <span className="mono cell-sub">{String(row.date ?? '').slice(0, 10)}</span>,
+      render: (row) => <span className="mono cell-sub">{formatPeriod(row.date, row.dateEnd)}</span>,
     },
     {
       key: 'quantity',
@@ -226,16 +256,14 @@ export default function Movements() {
                 <Ban size={15} strokeWidth={1.7} />
               </button>
             ) : null}
-            {!system ? (
-              <button
-                type="button"
-                className="icon-btn icon-btn--bare icon-btn--danger"
-                onClick={() => setDeleteTarget(row)}
-                aria-label={t('catalog.actions.delete')}
-              >
-                <Trash2 size={15} strokeWidth={1.7} />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="icon-btn icon-btn--bare icon-btn--danger"
+              onClick={() => setDeleteTarget(row)}
+              aria-label={t('catalog.actions.delete')}
+            >
+              <Trash2 size={15} strokeWidth={1.7} />
+            </button>
           </div>
         );
       },
@@ -278,6 +306,49 @@ export default function Movements() {
     },
   ];
 
+  const ledgerColumns = [
+    {
+      key: 'date',
+      header: t('catalog.movements.lineDate'),
+      render: (row) => <span className="mono cell-sub">{String(row.date ?? '').slice(0, 10)}</span>,
+    },
+    {
+      key: 'type',
+      header: t('catalog.movements.type'),
+      render: (row) => (
+        <span className={`badge ${MOVEMENT_TYPE_CLASS[row.type] ?? ''}`}>
+          {t(`catalog.movements.type_${row.type}`)}
+        </span>
+      ),
+    },
+    {
+      key: 'documentNumber',
+      header: t('catalog.movements.number'),
+      render: (row) => <span className="mono">{row.documentNumber}</span>,
+    },
+    {
+      key: 'product',
+      header: t('catalog.movements.product'),
+      render: (row) => (
+        <div className="cell-stack">
+          <span className="cell-primary">{row.product?.nameFr ?? '—'}</span>
+          {row.product?.sku ? <span className="cell-sub mono">{row.product.sku}</span> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'unit',
+      header: t('catalog.movements.unit'),
+      render: (row) => <span className="mono">{row.unit?.code ?? '—'}</span>,
+    },
+    {
+      key: 'quantity',
+      header: t('catalog.movements.quantity'),
+      align: 'end',
+      render: (row) => <span className="mono">{formatNumber(row.quantity, language)}</span>,
+    },
+  ];
+
   return (
     <>
       <PageHeader
@@ -285,20 +356,24 @@ export default function Movements() {
         title={t('pages.movements.title')}
         subtitle={t('pages.movements.subtitle')}
         actions={
-          mode === 'summary' ? (
+          mode === 'list' ? (
+            <button type="button" className="btn btn--primary" onClick={openNew}>
+              <Plus size={15} strokeWidth={2.2} />
+              {t('catalog.movements.new')}
+            </button>
+          ) : (
             <button
               type="button"
               className="btn"
               onClick={() => window.print()}
-              disabled={!summaryQuery.data || summaryItems.length === 0}
+              disabled={
+                mode === 'summary'
+                  ? !summaryQuery.data || summaryItems.length === 0
+                  : !ledgerQuery.data || ledgerItems.length === 0
+              }
             >
               <Printer size={15} strokeWidth={1.8} />
-              {t('catalog.movements.printSummary')}
-            </button>
-          ) : (
-            <button type="button" className="btn btn--primary" onClick={openNew}>
-              <Plus size={15} strokeWidth={2.2} />
-              {t('catalog.movements.new')}
+              {mode === 'summary' ? t('catalog.movements.printSummary') : t('catalog.movements.printLedger')}
             </button>
           )
         }
@@ -320,6 +395,13 @@ export default function Movements() {
           >
             {t('catalog.movements.viewSummary')}
           </button>
+          <button
+            type="button"
+            className={mode === 'ledger' ? 'is-active' : undefined}
+            onClick={() => setMode('ledger')}
+          >
+            {t('catalog.movements.viewLedger')}
+          </button>
         </div>
 
         {mode === 'list' ? (
@@ -334,7 +416,7 @@ export default function Movements() {
           </div>
         ) : null}
 
-        {mode === 'list' ? (
+        {mode !== 'summary' ? (
           <select
             className="field__input field__input--select toolbar__select"
             value={typeFilter}
@@ -368,9 +450,13 @@ export default function Movements() {
             ? movements
               ? t('catalog.count', { count: movements.length })
               : '—'
-            : summaryQuery.data
-              ? t('catalog.count', { count: summaryItems.length })
-              : '—'}
+            : mode === 'summary'
+              ? summaryQuery.data
+                ? t('catalog.count', { count: summaryItems.length })
+                : '—'
+              : ledgerQuery.data
+                ? t('catalog.count', { count: ledgerItems.length })
+                : '—'}
         </span>
       </div>
 
@@ -380,7 +466,7 @@ export default function Movements() {
           rows={movements ?? []}
           empty={isPending ? t('catalog.loading') : t('catalog.noResults')}
         />
-      ) : (
+      ) : mode === 'summary' ? (
         <DataTable
           columns={summaryColumns}
           rows={summaryItems}
@@ -396,6 +482,12 @@ export default function Movements() {
               </tr>
             ) : null
           }
+        />
+      ) : (
+        <DataTable
+          columns={ledgerColumns}
+          rows={ledgerItems}
+          empty={ledgerQuery.isPending ? t('catalog.loading') : t('catalog.movements.ledgerEmpty')}
         />
       )}
 
@@ -430,6 +522,7 @@ export default function Movements() {
               warehouses={warehouses}
               products={products}
               orders={orders}
+              customers={customers}
               editing={editing}
             />
           ) : null}
@@ -506,6 +599,53 @@ export default function Movements() {
                 }
               : undefined
           }
+        />
+      ) : null}
+
+      {mode === 'ledger' ? (
+        <Receipt
+          kind={t('catalog.movements.ledgerKind')}
+          meta={[
+            {
+              label: t('catalog.movements.warehouse'),
+              value: warehouseName ?? t('catalog.stock.allWarehouses'),
+            },
+            { label: t('catalog.movements.period'), value: periodLabel },
+          ]}
+          columns={[
+            {
+              key: 'date',
+              header: t('catalog.movements.lineDate'),
+              render: (row) => String(row.date ?? '').slice(0, 10),
+            },
+            {
+              key: 'type',
+              header: t('catalog.movements.type'),
+              render: (row) => t(`catalog.movements.type_${row.type}`),
+            },
+            {
+              key: 'documentNumber',
+              header: t('catalog.movements.number'),
+              render: (row) => row.documentNumber,
+            },
+            {
+              key: 'product',
+              header: t('catalog.movements.product'),
+              render: (row) => row.product?.nameFr ?? '—',
+            },
+            {
+              key: 'unit',
+              header: t('catalog.movements.unit'),
+              render: (row) => row.unit?.code ?? '—',
+            },
+            {
+              key: 'quantity',
+              header: t('catalog.movements.quantity'),
+              align: 'end',
+              render: (row) => formatNumber(row.quantity, language),
+            },
+          ]}
+          rows={ledgerItems}
         />
       ) : null}
     </>

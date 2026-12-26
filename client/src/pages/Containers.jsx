@@ -40,17 +40,24 @@ export default function Containers() {
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['containers'] });
 
-  const createContainer = useMutation({ mutationFn: (body) => api.post('/containers', body), onSuccess: invalidate });
+  const createContainer = useMutation({
+    mutationFn: (body) => api.post('/containers', body),
+    meta: { successMessage: t('catalog.toast.containerCreated') },
+    onSuccess: invalidate,
+  });
   const updateContainer = useMutation({
     mutationFn: ({ id, ...body }) => api.patch(`/containers/${id}`, body),
+    meta: { successMessage: t('catalog.toast.containerUpdated') },
     onSuccess: invalidate,
   });
   const cancelContainer = useMutation({
     mutationFn: (id) => api.post(`/containers/${id}/cancel`),
+    meta: { successMessage: t('catalog.toast.containerCancelled') },
     onSuccess: invalidate,
   });
   const removeContainer = useMutation({
     mutationFn: (id) => api.delete(`/containers/${id}`),
+    meta: { successMessage: t('catalog.toast.containerDeleted') },
     onSuccess: invalidate,
   });
 
@@ -164,16 +171,7 @@ export default function Containers() {
                 <Pencil size={15} strokeWidth={1.7} />
               </button>
             ) : null}
-            {row.status === 'preparing' ? (
-              <button
-                type="button"
-                className="icon-btn icon-btn--bare icon-btn--danger"
-                onClick={() => setDeleteTarget(row)}
-                aria-label={t('catalog.actions.delete')}
-              >
-                <Trash2 size={15} strokeWidth={1.7} />
-              </button>
-            ) : !terminal && !hasArrived ? (
+            {!terminal && !hasArrived ? (
               <button
                 type="button"
                 className="icon-btn icon-btn--bare icon-btn--danger"
@@ -183,6 +181,14 @@ export default function Containers() {
                 <Ban size={15} strokeWidth={1.7} />
               </button>
             ) : null}
+            <button
+              type="button"
+              className="icon-btn icon-btn--bare icon-btn--danger"
+              onClick={() => setDeleteTarget(row)}
+              aria-label={t('catalog.actions.delete')}
+            >
+              <Trash2 size={15} strokeWidth={1.7} />
+            </button>
           </div>
         );
       },
